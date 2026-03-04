@@ -1,0 +1,34 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+env/
+
+# Local env / secrets
+.env
+
+# Selenium / browser profile (contains session and local browser data)
+.selenium_chrome_profile/
+data/profile/
+
+# Outputs
+*.xlsx
+*.csv
+~$*.xlsx
+scrape_progress.json
+data/checkpoints/
+
+# Streamlit
+.streamlit/
+
+# OS/editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
