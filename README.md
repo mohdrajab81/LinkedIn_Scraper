@@ -222,6 +222,14 @@ The dashboard auto-loads `data/output/linkedin_saved_jobs.xlsx` if present, or y
 - Keep credentials local only.
 - The Chrome profile under `data/profile/` contains sensitive session data.
 
+## Contributing
+
+Contributions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening issues or pull requests.
+
+## License
+
+This project is licensed under the MIT License. See [LICENSE](LICENSE).
+
 ## Disclaimer
 
 This project is for personal/educational use. You are responsible for complying with LinkedIn Terms of Service and applicable laws in your region.
