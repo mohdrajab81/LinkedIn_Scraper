@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 @dataclass
 class RuntimeSettings:
+    scrape_target: str
     source_url: str
     output_file: str
     write_mode: str
@@ -18,4 +19,6 @@ class RuntimeSettings:
     open_dashboard: bool
     dashboard_file: str
     dashboard_port: int
+    profile_url: str
+    profile_output_file: str
     verbose: bool = False

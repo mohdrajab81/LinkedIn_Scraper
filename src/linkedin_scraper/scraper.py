@@ -15,6 +15,7 @@ except Exception:
     tqdm = None
 
 if __package__:
+    from .auth import ensure_logged_in
     from .browser import BrowserSession
     from .constants import NEXT_BTN_SELECTORS
     from .models import RuntimeSettings
@@ -34,6 +35,7 @@ else:
     if str(_SRC_ROOT) not in sys.path:
         sys.path.insert(0, str(_SRC_ROOT))
 
+    from linkedin_scraper.auth import ensure_logged_in
     from linkedin_scraper.browser import BrowserSession
     from linkedin_scraper.constants import NEXT_BTN_SELECTORS
     from linkedin_scraper.models import RuntimeSettings
@@ -56,33 +58,6 @@ class LinkedInJobsScraper:
     def driver(self):
         driver, _ = self.browser.ensure_ready()
         return driver
-
-    def is_login_page(self) -> bool:
-        try:
-            self.driver.find_element(By.CSS_SELECTOR, "#username, input[name='session_key']")
-            return True
-        except Exception:
-            return False
-
-    def try_auto_login(self) -> bool:
-        import os
-
-        email = (os.getenv("LINKEDIN_EMAIL") or "").strip()
-        password = (os.getenv("LINKEDIN_PASSWORD") or "").strip()
-        if not email or not password:
-            return False
-        try:
-            email_input = self.driver.find_element(By.CSS_SELECTOR, "#username, input[name='session_key']")
-            pass_input = self.driver.find_element(By.CSS_SELECTOR, "#password, input[name='session_password']")
-            email_input.clear()
-            email_input.send_keys(email)
-            pass_input.clear()
-            pass_input.send_keys(password)
-            self.browser.click_if_present(["button[type='submit']", "button[data-id='sign-in-form__submit-btn']"], timeout=5)
-            time.sleep(random.uniform(2.0, 4.0))
-            return True
-        except Exception:
-            return False
 
     def get_about_company_text(self) -> str:
         xpaths = [
@@ -272,16 +247,7 @@ class LinkedInJobsScraper:
 
     def run(self) -> tuple[pd.DataFrame | None, str | None]:
         self.browser.open(self.settings.source_url)
-
-        if self.is_login_page():
-            if self.try_auto_login():
-                print("\nAuto-login attempted using LINKEDIN_EMAIL / LINKEDIN_PASSWORD.")
-            else:
-                print("\n--- ACTION REQUIRED ---")
-                print("Set LINKEDIN_EMAIL and LINKEDIN_PASSWORD to auto-login next time.")
-            if self.is_login_page():
-                input(">>> Complete LinkedIn login (and any 2FA/CAPTCHA), then press ENTER...")
-
+        ensure_logged_in(self.browser)
         self.browser.wait_for_main()
         self.browser.wait_for_job_links()
 

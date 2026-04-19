@@ -10,6 +10,8 @@ from .constants import (
     DEFAULT_DASHBOARD_FILE,
     DEFAULT_DASHBOARD_PORT,
     DEFAULT_OUTPUT_FILE,
+    DEFAULT_PROFILE_OUTPUT_FILE,
+    DEFAULT_PROFILE_URL,
     PROJECT_ROOT,
     DEFAULT_SOURCE_URL,
     DEFAULT_WRITE_MODE,
@@ -63,6 +65,8 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Scrape LinkedIn jobs and export structured results to Excel."
     )
+    parser.add_argument("--target", choices=["jobs", "profile"], default=None,
+                        help="What to scrape: saved jobs or your profile.")
     parser.add_argument("--source", default=None, help="Start URL to scrape.")
     parser.add_argument("--limit", type=int, default=None, help="Maximum number of unique jobs to process.")
     parser.add_argument("--output", default=None, help="Output Excel filename.")
@@ -86,6 +90,8 @@ def parse_args() -> argparse.Namespace:
                         help="Do not open dashboard automatically after scraping.")
     parser.add_argument("--dashboard-file", default=None, help="Dashboard script path (default: dashboard.py).")
     parser.add_argument("--dashboard-port", type=int, default=None, help="Dashboard port (default: 8501).")
+    parser.add_argument("--profile-url", default=None, help="Profile URL to export (default: /in/me/).")
+    parser.add_argument("--profile-output", default=None, help="Output JSON filename for profile export.")
     parser.add_argument("--no-prompt", action="store_true",
                         help="Disable interactive prompts for missing settings.")
     parser.add_argument("--verbose", action="store_true", help="Enable debug logs.")
@@ -96,6 +102,7 @@ def parse_args() -> argparse.Namespace:
 def resolve_runtime_settings(args: argparse.Namespace) -> RuntimeSettings:
     interactive = not args.no_prompt
 
+    scrape_target = args.target or "jobs"
     source_url = args.source or DEFAULT_SOURCE_URL
     output_file = args.output or DEFAULT_OUTPUT_FILE
     write_mode = args.mode or DEFAULT_WRITE_MODE
@@ -109,25 +116,34 @@ def resolve_runtime_settings(args: argparse.Namespace) -> RuntimeSettings:
     open_dashboard = True if args.open_dashboard is None else args.open_dashboard
     dashboard_file = args.dashboard_file or DEFAULT_DASHBOARD_FILE
     dashboard_port = args.dashboard_port or DEFAULT_DASHBOARD_PORT
+    profile_url = args.profile_url or DEFAULT_PROFILE_URL
+    profile_output_file = args.profile_output or DEFAULT_PROFILE_OUTPUT_FILE
 
     if interactive:
         print("\n--- Scraper Settings ---")
-        source_url = prompt_text("Source URL", source_url)
-        output_file = prompt_text("Output file (.xlsx)", output_file)
-        write_mode = prompt_choice("Write mode", ["overwrite", "append"], write_mode)
-        dedupe = prompt_bool("Detect/remove duplicates?", dedupe)
-        limit = prompt_int_or_none("Job limit (blank = all)", limit)
-        max_pages = prompt_int_or_none("Max pages (blank = all)", max_pages)
-        resume = prompt_bool("Enable resume/checkpoint?", resume)
-        if resume:
-            checkpoint_file = prompt_text("Checkpoint file", checkpoint_file)
+        scrape_target = prompt_choice("Scrape target", ["jobs", "profile"], scrape_target)
+        if scrape_target == "jobs":
+            source_url = prompt_text("Source URL", source_url)
+            output_file = prompt_text("Output file (.xlsx)", output_file)
+            write_mode = prompt_choice("Write mode", ["overwrite", "append"], write_mode)
+            dedupe = prompt_bool("Detect/remove duplicates?", dedupe)
+            limit = prompt_int_or_none("Job limit (blank = all)", limit)
+            max_pages = prompt_int_or_none("Max pages (blank = all)", max_pages)
+            resume = prompt_bool("Enable resume/checkpoint?", resume)
+            if resume:
+                checkpoint_file = prompt_text("Checkpoint file", checkpoint_file)
+        else:
+            profile_url = prompt_text("Profile URL", profile_url)
+            profile_output_file = prompt_text("Output file (.json)", profile_output_file)
         headless = prompt_bool("Run headless browser?", headless)
-        open_dashboard = prompt_bool("Open dashboard automatically when done?", open_dashboard)
-        if open_dashboard:
-            dashboard_file = prompt_text("Dashboard file", dashboard_file)
-            dashboard_port = prompt_int_or_none("Dashboard port", dashboard_port) or DEFAULT_DASHBOARD_PORT
+        if scrape_target == "jobs":
+            open_dashboard = prompt_bool("Open dashboard automatically when done?", open_dashboard)
+            if open_dashboard:
+                dashboard_file = prompt_text("Dashboard file", dashboard_file)
+                dashboard_port = prompt_int_or_none("Dashboard port", dashboard_port) or DEFAULT_DASHBOARD_PORT
 
     return RuntimeSettings(
+        scrape_target=scrape_target,
         source_url=source_url,
         output_file=normalize_project_path(output_file),
         write_mode=write_mode,
@@ -141,6 +157,8 @@ def resolve_runtime_settings(args: argparse.Namespace) -> RuntimeSettings:
         open_dashboard=open_dashboard,
         dashboard_file=normalize_project_path(dashboard_file),
         dashboard_port=dashboard_port,
+        profile_url=profile_url,
+        profile_output_file=normalize_project_path(profile_output_file),
         verbose=bool(args.verbose),
     )
 

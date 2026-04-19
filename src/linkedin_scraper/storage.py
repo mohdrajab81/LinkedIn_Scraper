@@ -66,3 +66,16 @@ def save_output_excel(df: pd.DataFrame, output_file: str) -> str:
         fallback = str(p.with_name(f"{p.stem}_{stamp}{p.suffix or '.xlsx'}"))
         df.to_excel(fallback, index=False)
         return fallback
+
+
+def save_output_json(payload: dict[str, Any], output_file: str) -> str:
+    path = Path(output_file)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        return str(path)
+    except PermissionError:
+        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        fallback = path.with_name(f"{path.stem}_{stamp}{path.suffix or '.json'}")
+        fallback.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        return str(fallback)

@@ -1,6 +1,7 @@
 # LinkedIn Jobs Scraper
 
 A Python + Selenium project that collects LinkedIn jobs, extracts structured details, saves results to Excel, and optionally launches a Streamlit dashboard.
+It also supports exporting your own LinkedIn profile into a structured JSON file using the same browser/session workflow.
 
 ## What It Does
 
@@ -14,6 +15,7 @@ A Python + Selenium project that collects LinkedIn jobs, extracts structured det
 - Supports resume/checkpoint mode for interrupted runs.
 - Supports append/overwrite output with optional deduplication.
 - Can auto-open a local Streamlit dashboard after scraping.
+- Can export your own LinkedIn profile into a comprehensive JSON snapshot.
 
 ## Project Structure
 
@@ -28,12 +30,14 @@ LinkedIn_Scraper/
   scripts/
     scrape_jobs.py                   # Script entrypoint wrapper
   src/linkedin_scraper/
+    auth.py                         # Shared LinkedIn login/session helpers
     browser.py                       # Selenium lifecycle + browser helpers
     cli.py                           # Main CLI entrypoint
     constants.py                     # Defaults and parser constants
     dashboard_launcher.py            # Optional dashboard launch helper
     models.py                        # Runtime settings dataclass
     parsers.py                       # Text parsing for job/company/people sections
+    profile_scraper.py               # LinkedIn profile JSON exporter
     scraper.py                       # LinkedInJobsScraper workflow
     settings.py                      # CLI args + interactive prompts
     storage.py                       # Checkpoint/output merge/save helpers
@@ -41,6 +45,7 @@ LinkedIn_Scraper/
   .env.example
   requirements.txt
   run.ps1                            # Windows runner (auto-creates .venv)
+  scrape_profile.py                  # Root compatibility profile exporter
   scrape_jobs.py                     # Root compatibility entrypoint
 ```
 
@@ -124,6 +129,7 @@ python scrape_jobs.py --headless
 python scrape_jobs.py --open-dashboard
 python scrape_jobs.py --no-open-dashboard
 python scrape_jobs.py --verbose
+python scrape_jobs.py --target profile --profile-output data/output/linkedin_profile.json
 ```
 
 ### Windows convenience runner
@@ -131,6 +137,7 @@ python scrape_jobs.py --verbose
 ```powershell
 .\run.ps1
 .\run.ps1 --limit 20 --mode append --dedupe
+.\run.ps1 --target profile --no-headless --profile-output data/output/linkedin_profile.json
 ```
 
 `run.ps1` auto-creates `.venv` and installs dependencies if needed.
@@ -145,6 +152,7 @@ python scrape_jobs.py --help
 
 Main options:
 
+- `--target`: `jobs` or `profile`
 - `--source`: start URL (default: saved jobs page)
 - `--limit`: max number of unique jobs to process
 - `--max-pages`: max listing pages to scrape
@@ -158,6 +166,8 @@ Main options:
 - `--open-dashboard` / `--no-open-dashboard`
 - `--dashboard-file`: dashboard script path
 - `--dashboard-port`: dashboard port (default: `8501`)
+- `--profile-url`: profile URL to export (default: `https://www.linkedin.com/in/me/`)
+- `--profile-output`: JSON output path for profile export
 - `--no-prompt`: disable interactive settings prompts
 - `--verbose`: debug logs
 
@@ -204,6 +214,33 @@ python app/dashboard.py
 `app/dashboard.py` auto-relaunches itself with Streamlit.
 
 The dashboard auto-loads `data/output/linkedin_saved_jobs.xlsx` if present, or you can upload another `.xlsx` file.
+
+## Profile Export
+
+Export your own LinkedIn profile as structured JSON:
+
+```bash
+python scrape_profile.py --no-headless
+```
+
+Or through the main runner:
+
+```bash
+python scrape_jobs.py --target profile --profile-output data/output/linkedin_profile.json --no-headless
+```
+
+The exporter uses the same Chrome profile/session approach as the jobs scraper and attempts to capture:
+
+- top-card identity fields
+- about summary
+- contact info overlay
+- experience, education, skills, certifications, projects, languages, interests, and other visible profile sections
+- raw section text and links for sections that do not map cleanly into a fixed schema
+
+Notes:
+
+- This is best-effort because LinkedIn profile layouts vary and some data may be hidden behind extra dialogs or "show all" pages.
+- If LinkedIn prompts for login, CAPTCHA, or 2FA, complete it in the browser and continue.
 
 ## Troubleshooting
 

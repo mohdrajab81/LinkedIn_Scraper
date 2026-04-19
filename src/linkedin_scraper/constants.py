@@ -13,6 +13,8 @@ DEFAULT_CHECKPOINT_FILE = "data/checkpoints/scrape_progress.json"
 DEFAULT_WRITE_MODE = "overwrite"
 DEFAULT_DASHBOARD_FILE = "app/dashboard.py"
 DEFAULT_DASHBOARD_PORT = 8501
+DEFAULT_PROFILE_URL = "https://www.linkedin.com/in/me/"
+DEFAULT_PROFILE_OUTPUT_FILE = "data/output/linkedin_profile.json"
 
 EMPLOYMENT_TYPES = frozenset(
     {
