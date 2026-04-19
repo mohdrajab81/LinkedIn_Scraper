@@ -15,6 +15,7 @@ env/
 
 # Selenium / browser profile (contains session and local browser data)
 .selenium_chrome_profile/
+data/chrome-profile/
 data/profile/
 
 # Outputs
@@ -23,6 +24,14 @@ data/profile/
 ~$*.xlsx
 scrape_progress.json
 data/checkpoints/
+data/output/
+*.log
+profile_run.out.log
+profile_run.err.log
+scrape_run.out.log
+scrape_run.err.log
+streamlit.out.log
+streamlit.err.log
 
 # Streamlit
 .streamlit/
