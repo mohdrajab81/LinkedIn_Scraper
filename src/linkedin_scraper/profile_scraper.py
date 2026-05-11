@@ -691,23 +691,34 @@ class LinkedInProfileScraper:
         return details
 
     def _is_date_line(self, value: str) -> bool:
-        lower = value.lower()
-        return bool(
-            re.search(r"\b(19|20)\d{2}\b", value)
-            or any(month in lower for month in [
-                "jan", "feb", "mar", "apr", "may", "jun",
-                "jul", "aug", "sep", "oct", "nov", "dec",
-            ])
-        ) and "skills:" not in lower
+        cleaned = clean_text(value)
+        lower = cleaned.lower()
+        if not cleaned or "skills:" in lower or len(cleaned) > 120:
+            return False
+
+        month = (
+            r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|"
+            r"jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"
+        )
+        date_part = rf"(?:{month}\s+\d{{4}}|\d{{4}}|present)"
+        duration = r"(?:\s*·\s*\d+\s*(?:yr|yrs|mo|mos)(?:\s+\d+\s*(?:yr|yrs|mo|mos))?)?"
+        return bool(re.fullmatch(rf"{date_part}(?:\s*(?:-|to)\s*{date_part})?{duration}", lower))
 
     def _is_employment_type_line(self, value: str) -> bool:
         return clean_text(value).lower() in EMPLOYMENT_TYPE_MARKERS
 
     def _is_location_line(self, value: str) -> bool:
+        cleaned = clean_text(value)
         lower = value.lower()
         if "skills:" in lower:
             return False
-        return "·" in value and any(token in lower for token in ("on-site", "remote", "hybrid"))
+        if "·" in value and any(token in lower for token in ("on-site", "remote", "hybrid")):
+            return True
+        known_location_token = any(token in lower for token in (
+            "amman", "jordan", "saudi", "arabia", "emirates", "qatar", "kuwait",
+            "egypt", "morocco", "dubai", "riyadh", "jeddah", "doha", "abu dhabi",
+        ))
+        return known_location_token and bool(re.fullmatch(r"[A-Z][A-Za-z .'-]+,\s*[A-Z][A-Za-z .'-]+", cleaned))
 
     def _is_skills_line(self, value: str) -> bool:
         return clean_text(value).lower().startswith("skills:")
@@ -1540,19 +1551,31 @@ class LinkedInProfileScraper:
             main = self.driver.find_element(By.CSS_SELECTOR, "main")
             details["edit_urls"] = self._collect_edit_urls(main, "/details/experience/edit/forms/")
             cards = main.find_elements(By.XPATH, ".//li[not(ancestor::li)]")
+            visible_companies: list[dict[str, Any]] = []
             company_durations: dict[str, str] = {}
             company_order: list[str] = []
             grouped_links: dict[str, list[str]] = {}
             standalone_roles: list[dict[str, Any]] = []
             seen_edit_urls: set[str] = set()
 
+            def merge_companies(target: list[dict[str, Any]], source: list[dict[str, Any]]) -> None:
+                for source_company in source:
+                    source_name = source_company.get("company", "N/A")
+                    target_company = next((company for company in target if company.get("company") == source_name), None)
+                    if target_company is None:
+                        target.append(source_company)
+                        continue
+                    if target_company.get("company_duration") == "N/A" and source_company.get("company_duration") != "N/A":
+                        target_company["company_duration"] = source_company.get("company_duration", "N/A")
+                    target_company.setdefault("roles", []).extend(source_company.get("roles", []))
+
             for card in cards:
                 lines = self._dedupe_lines(self.browser.inner_text(card).splitlines())
                 if not lines:
                     continue
-                lower_lines = [line.lower() for line in lines]
                 if self._normalize_heading(lines[0]).lower() == "experience":
                     continue
+                merge_companies(visible_companies, self._parse_experience_lines(lines))
 
                 edit_urls: list[str] = []
                 try:
@@ -1600,6 +1623,10 @@ class LinkedInProfileScraper:
                 standalone_roles.append(role)
                 if role["company"] != "N/A" and role["company"] not in company_order:
                     company_order.append(role["company"])
+
+            if visible_companies:
+                details["companies"] = self._cleanup_experience_companies(visible_companies)
+                return details
 
             companies_by_name: dict[str, dict[str, Any]] = {}
 
@@ -1666,20 +1693,19 @@ class LinkedInProfileScraper:
 
             main = self.driver.find_element(By.CSS_SELECTOR, "main")
             details["edit_urls"] = self._collect_edit_urls(main, "/details/projects/edit/forms/")
-            lines = self._dedupe_lines(self.browser.inner_text(main).splitlines())
-            if lines and self._normalize_heading(lines[0]).lower() == "projects":
-                lines = lines[1:]
-
             projects: list[dict[str, Any]] = []
-            i = 0
-            while i < len(lines):
-                line = lines[i]
-                next_line = lines[i + 1] if i + 1 < len(lines) else ""
+            cards = main.find_elements(By.XPATH, ".//li[not(ancestor::li)]")
+            for card in cards:
+                lines = self._dedupe_lines(self.browser.inner_text(card).splitlines())
+                if not lines:
+                    continue
+                if self._normalize_heading(lines[0]).lower() == "projects":
+                    continue
+                line = lines[0]
+                next_line = lines[1] if len(lines) > 1 else ""
                 if not line or self._is_date_line(line) or self._is_skills_line(line) or line == "Other contributors":
-                    i += 1
                     continue
                 if not self._is_date_line(next_line):
-                    i += 1
                     continue
 
                 project = {
@@ -1691,7 +1717,7 @@ class LinkedInProfileScraper:
                     "skills": [],
                     "has_other_contributors": False,
                 }
-                j = i + 2
+                j = 2
                 if j < len(lines) and lines[j].startswith("Associated with "):
                     project["associated_with"] = lines[j].replace("Associated with ", "", 1).strip() or "N/A"
                     j += 1
@@ -1720,7 +1746,62 @@ class LinkedInProfileScraper:
                 project["description_lines"] = description_lines
                 project["description"] = "\n".join(description_lines) if description_lines else "N/A"
                 projects.append(project)
-                i = j
+
+            if not projects:
+                lines = self._dedupe_lines(self.browser.inner_text(main).splitlines())
+                if lines and self._normalize_heading(lines[0]).lower() == "projects":
+                    lines = lines[1:]
+
+                i = 0
+                while i < len(lines):
+                    line = lines[i]
+                    next_line = lines[i + 1] if i + 1 < len(lines) else ""
+                    if not line or self._is_date_line(line) or self._is_skills_line(line) or line == "Other contributors":
+                        i += 1
+                        continue
+                    if not self._is_date_line(next_line):
+                        i += 1
+                        continue
+
+                    project = {
+                        "title": line,
+                        "date_range": next_line,
+                        "associated_with": "N/A",
+                        "description": "N/A",
+                        "description_lines": [],
+                        "skills": [],
+                        "has_other_contributors": False,
+                    }
+                    j = i + 2
+                    if j < len(lines) and lines[j].startswith("Associated with "):
+                        project["associated_with"] = lines[j].replace("Associated with ", "", 1).strip() or "N/A"
+                        j += 1
+
+                    description_lines = []
+                    while j < len(lines):
+                        probe = lines[j]
+                        probe_next = lines[j + 1] if j + 1 < len(lines) else ""
+                        if self._is_skills_line(probe):
+                            project["skills"] = self._split_skills(probe)
+                            j += 1
+                            continue
+                        if probe == "Other contributors":
+                            project["has_other_contributors"] = True
+                            j += 1
+                            continue
+                        if probe and not self._is_date_line(probe) and self._is_date_line(probe_next):
+                            break
+                        description_lines.append(probe)
+                        j += 1
+
+                    if len(description_lines) > 1:
+                        combined = " ".join(description_lines[:-1])
+                        if description_lines[-1] == combined:
+                            description_lines = description_lines[:-1]
+                    project["description_lines"] = description_lines
+                    project["description"] = "\n".join(description_lines) if description_lines else "N/A"
+                    projects.append(project)
+                    i = j
 
             details["projects"] = self._cleanup_project_entries(projects)
         except Exception as exc:
