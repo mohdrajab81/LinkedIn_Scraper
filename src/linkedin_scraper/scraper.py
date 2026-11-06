@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import logging
 import random
 import re
 import time
 from typing import Any
+from urllib.parse import urlsplit
 
 import pandas as pd
 from selenium.common.exceptions import WebDriverException
@@ -17,7 +19,7 @@ except Exception:
 if __package__:
     from .auth import ensure_logged_in
     from .browser import BrowserSession
-    from .constants import NEXT_BTN_SELECTORS
+    from .constants import ABOUT_JOB_MARKERS, NEXT_BTN_SELECTORS
     from .models import RuntimeSettings
     from .parsers import parse_company_section, parse_main_text, parse_where_section
     from .storage import (
@@ -37,7 +39,7 @@ else:
 
     from linkedin_scraper.auth import ensure_logged_in
     from linkedin_scraper.browser import BrowserSession
-    from linkedin_scraper.constants import NEXT_BTN_SELECTORS
+    from linkedin_scraper.constants import ABOUT_JOB_MARKERS, NEXT_BTN_SELECTORS
     from linkedin_scraper.models import RuntimeSettings
     from linkedin_scraper.parsers import parse_company_section, parse_main_text, parse_where_section
     from linkedin_scraper.storage import (
@@ -47,6 +49,8 @@ else:
         save_output_excel,
     )
     from linkedin_scraper.text_utils import clean_text, short_error_message
+
+logger = logging.getLogger(__name__)
 
 
 class LinkedInJobsScraper:
@@ -124,6 +128,44 @@ class LinkedInJobsScraper:
             print(f"  Error getting people data: {short_error_message(exc)}")
             return "N/A", "N/A", "N/A"
 
+    def get_description_container(self) -> Any | None:
+        text = "translate(normalize-space(.),'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz')"
+        label = "translate(@aria-label,'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz')"
+        heading = " or ".join(f"{text}='{m}'" for m in sorted(ABOUT_JOB_MARKERS))
+        more_button = f".//button[contains({text},'more') or contains({label},'more')]"
+        xpaths = [
+            "//main//*[contains(@class,'jobs-description')]",
+            # Nearest box inside <main> around the "About the job" heading that
+            # holds a "more" button.
+            f"//main//*[self::h1 or self::h2 or self::h3][{heading}]"
+            f"/ancestor::*[self::section or self::article or self::div][ancestor::main][{more_button}][1]",
+        ]
+        for xp in xpaths:
+            try:
+                return self.driver.find_element(By.XPATH, xp)
+            except Exception:
+                continue
+        return None
+
+    def open_job_page(self, link: str) -> None:
+        self.browser.open(link)
+        self.browser.wait_for_main()
+        time.sleep(random.uniform(1.5, 3.0))
+
+        for y in (0, 500, 1000, 1500, 2200):
+            self.browser.execute_script(f"window.scrollTo(0, {y});")
+            time.sleep(random.uniform(0.2, 0.5))
+
+        try:
+            # Expand the job description only; the whole <main> is the fallback.
+            container = self.get_description_container()
+            if container is None:
+                container = self.driver.find_element(By.CSS_SELECTOR, "main")
+            self.browser.click_more_inside(container)
+        except Exception:
+            pass
+        time.sleep(random.uniform(0.4, 0.8))
+
     def extract_job_details(self, link: str, title: str = "") -> dict[str, str]:
         empty = {
             "Company": "N/A",
@@ -141,19 +183,16 @@ class LinkedInJobsScraper:
             "Connections_Here": "N/A",
         }
         try:
-            self.browser.open(link)
-            self.browser.wait_for_main()
-            time.sleep(random.uniform(1.5, 3.0))
-
-            for y in (0, 500, 1000, 1500, 2200):
-                self.browser.execute_script(f"window.scrollTo(0, {y});")
-                time.sleep(random.uniform(0.2, 0.5))
-
-            try:
-                self.browser.click_more_inside(self.driver.find_element(By.CSS_SELECTOR, "main"))
-            except Exception:
-                pass
-            time.sleep(random.uniform(0.4, 0.8))
+            for attempt in (1, 2):
+                self.open_job_page(link)
+                if "/jobs/view/" in urlsplit(self.driver.current_url).path:
+                    break
+                logger.warning(
+                    "Job %s ended on %s; %s.",
+                    link,
+                    self.driver.current_url,
+                    "opening it again" if attempt == 1 else "parsing it anyway",
+                )
 
             main_text = self.driver.find_element(By.CSS_SELECTOR, "main").text
             parsed = parse_main_text(title, main_text)
