@@ -1,8 +1,9 @@
 """
-Compatibility entrypoint.
+Jobs and profile CLI entry point used by run.ps1.
 
 Run:
-    python scrape_jobs.py
+    .\\run.ps1 --target jobs
+    python scripts/scrape_jobs.py --help
 """
 
 import sys

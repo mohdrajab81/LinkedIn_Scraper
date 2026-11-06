@@ -4,7 +4,7 @@ Thanks for contributing.
 
 ## Scope
 
-This repository is a personal-use LinkedIn jobs scraper and dashboard. Contributions are welcome for reliability, maintainability, documentation quality, and safe defaults.
+This repository is a personal-use LinkedIn saved-jobs scraper, own-profile exporter, and dashboard. Contributions are welcome for reliability, maintainability, documentation quality, and safe defaults.
 
 ## Before You Start
 
@@ -35,7 +35,7 @@ pip install -r requirements.txt
 
 ```bash
 python scrape_jobs.py --help
-python app/dashboard.py
+streamlit run app/dashboard.py
 python -m compileall -q src app scripts scrape_jobs.py
 ```
 

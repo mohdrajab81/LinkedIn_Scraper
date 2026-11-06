@@ -15,8 +15,9 @@ The jobs scraper can:
 
 - start from saved jobs or another LinkedIn jobs URL
 - paginate listing pages
-- collect unique job links
-- open each job and extract structured fields
+- collect unique job links, with the title, company and location shown on each saved-job card
+- open each job and extract structured fields (the card's company and location are the fallback when the job page has none)
+- expand only the job description's "show more" text, without following company-post previews on the page
 - write results to Excel
 - resume from checkpoints
 - optionally launch the Streamlit dashboard
@@ -76,12 +77,15 @@ pip install -r requirements.txt
 
 ```text
 LinkedIn_Scraper/
+  .github/                 issue and pull request templates
   app/
     dashboard.py
-  data/
+  data/                    local only, ignored by Git
     checkpoints/
     output/
     profile/
+  scripts/
+    scrape_jobs.py         entry point that run.ps1 calls
   src/linkedin_scraper/
     auth.py
     browser.py
@@ -97,9 +101,11 @@ LinkedIn_Scraper/
     storage.py
     text_utils.py
   run.ps1
-  scrape_jobs.py
+  scrape_jobs.py           root entry point (same CLI)
   scrape_profile.py
   requirements.txt
+  CONTRIBUTING.md
+  LICENSE
 ```
 
 ## Authentication and session reuse
@@ -270,6 +276,11 @@ Main options supported by `run.ps1` / `linkedin_scraper.cli`:
 - The scraper is DOM-dependent. LinkedIn UI changes can require selector updates.
 - Some values are only available from specific detail or analytics pages, so the scraper intentionally navigates through those pages for cleaner structured output.
 - Generated outputs and runtime logs are ignored by Git through `.gitignore`.
+
+## Troubleshooting
+
+- **A job row is all `N/A` although the job is live.** Some job pages show company-post previews whose "… more" control opens the post instead of expanding text. The scraper skips those controls. If a click still leaves the job page, it goes back, opens the job once more and logs `Job <link> ended on <url>; opening it again.` If the second try also lands elsewhere, it logs `...; parsing it anyway.` and that row is likely `N/A`. That usually means LinkedIn changed the job page layout and the selectors in `scraper.py` and `browser.py` need an update.
+- **Saved jobs are missing a title, company or location.** The saved-jobs list is read from LinkedIn's jobs tracker cards. If LinkedIn changes that markup, update the card selectors in `scraper.py` and the pagination selectors in `constants.py`.
 
 ## Dashboard
 

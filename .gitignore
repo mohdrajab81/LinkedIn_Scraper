@@ -41,3 +41,4 @@ streamlit.err.log
 Thumbs.db
 .vscode/
 .idea/
+.serena/
