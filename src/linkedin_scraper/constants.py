@@ -77,6 +77,7 @@ DESC_END_MARKERS = {
 }
 
 NEXT_BTN_SELECTORS = [
+    "button[data-testid='pagination-controls-next-button-visible']",
     "button[aria-label='Next']",
     "button[aria-label='Next page']",
     "a[aria-label='Next']",

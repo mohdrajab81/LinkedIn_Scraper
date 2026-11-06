@@ -223,9 +223,17 @@ class LinkedInJobsScraper:
                     "a[href*='/jobs/view/'] span[aria-hidden='true']",
                     "h3",
                     "strong",
+                    # LinkedIn's jobs tracker currently renders each saved-job
+                    # field as a <p> with generated class names.  The first
+                    # paragraph in the job anchor is the title; using the
+                    # anchor's full text also includes company and posted date.
+                    "p",
                 ]:
                     try:
-                        title = clean_text(card.find_element(By.CSS_SELECTOR, selector).text)
+                        title_element = card.find_element(By.CSS_SELECTOR, selector)
+                        # Selenium's .text is empty for some visible tracker
+                        # fields; innerText still contains the rendered value.
+                        title = clean_text(self.browser.inner_text(title_element))
                         if title:
                             break
                     except Exception:
@@ -240,7 +248,28 @@ class LinkedInJobsScraper:
                         title = lines[0]
 
                 if title:
-                    jobs.append({"Title": title, "Link": link})
+                    company = "N/A"
+                    location = "N/A"
+                    try:
+                        for paragraph in card.find_elements(By.CSS_SELECTOR, "p"):
+                            metadata = clean_text(self.browser.inner_text(paragraph))
+                            if "·" not in metadata:
+                                continue
+                            company_part, location_part = metadata.split("·", 1)
+                            company = clean_text(company_part) or "N/A"
+                            location = re.sub(
+                                r"\s*\((?:on-site|remote|hybrid)\)\s*$",
+                                "",
+                                clean_text(location_part),
+                                flags=re.IGNORECASE,
+                            ) or "N/A"
+                            break
+                    except Exception:
+                        pass
+
+                    jobs.append(
+                        {"Title": title, "Company": company, "Location": location, "Link": link}
+                    )
             except Exception:
                 continue
         return jobs
@@ -335,7 +364,10 @@ class LinkedInJobsScraper:
         details_df = pd.DataFrame(details_list)
         for col in ["Company", "Location"]:
             if col in details_df.columns:
-                df[col] = details_df[col].values
+                parsed = details_df[col].fillna("").astype(str).str.strip()
+                missing = parsed.eq("") | parsed.str.upper().eq("N/A")
+                fallback = df[col] if col in df.columns else "N/A"
+                df[col] = parsed.where(~missing, fallback)
         details_df.drop(columns=["Company", "Location"], inplace=True, errors="ignore")
         df = pd.concat([df, details_df], axis=1)
 
